@@ -1,0 +1,332 @@
+local WindUI = loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
+
+local Window = WindUI:CreateWindow({
+    Title = "blue hub",
+    Icon = "lucide:zap",
+    Author = "by jamal",
+    
+    KeySystem = {
+        Note = "Key system for blues hub.",
+        API = {
+            {
+                Type = "platoboost",
+                ServiceId = 26587,
+                Secret = "3426be6f-ead3-478f-87f6-6ac121454baa",
+            },
+        },
+    },
+})
+
+local Tab = Window:Tab({
+    Title = "Main",
+    Icon = "lucide:star",
+    Locked = false,
+})
+
+local ESP_Enabled = false
+local Highlights = {}
+local ESP_Connections = {}
+local Aimbot_Enabled = false
+local SpeedGlitch_Enabled = false
+local SpeedGlitch_Connection = nil
+local NormalWalkSpeed = 16
+
+local function notify(text, duration)
+    game:GetService("StarterGui"):SetCore("SendNotification", {
+        Title = "blue hub",
+        Text = text,
+        Duration = duration or 4,
+    })
+end
+
+-- (All your existing functions: getWeaponColor, applyHighlight, enableESP, disableESP remain unchanged)
+
+local function getWeaponColor(player)
+    if not player then return Color3.fromRGB(0, 255, 0) end
+    local backpack = player:FindFirstChild("Backpack")
+    local character = player.Character
+    
+    local hasKnife = false
+    if backpack then
+        for _, tool in ipairs(backpack:GetChildren()) do
+            if tool:IsA("Tool") and (tool.Name:lower():find("knife") or tool.Name:lower():find("kife") or tool.Name:lower():find("dagger")) then hasKnife = true break end
+        end
+    end
+    if character and not hasKnife then
+        for _, tool in ipairs(character:GetChildren()) do
+            if tool:IsA("Tool") and (tool.Name:lower():find("knife") or tool.Name:lower():find("kife") or tool.Name:lower():find("dagger")) then hasKnife = true break end
+        end
+    end
+    if hasKnife then return Color3.fromRGB(255, 0, 0) end
+    
+    local hasGun = false
+    if backpack then
+        for _, tool in ipairs(backpack:GetChildren()) do
+            if tool:IsA("Tool") and (tool.Name:lower():find("gun") or tool.Name:lower():find("pistol") or tool.Name:lower():find("rifle") or tool.Name:lower():find("shotgun") or tool.Name:lower():find("revolver")) then hasGun = true break end
+        end
+    end
+    if character and not hasGun then
+        for _, tool in ipairs(character:GetChildren()) do
+            if tool:IsA("Tool") and (tool.Name:lower():find("gun") or tool.Name:lower():find("pistol") or tool.Name:lower():find("rifle") or tool.Name:lower():find("shotgun") or tool.Name:lower():find("revolver")) then hasGun = true break end
+        end
+    end
+    if hasGun then return Color3.fromRGB(0, 100, 255) end
+    
+    return Color3.fromRGB(0, 255, 0)
+end
+
+local function applyHighlight(obj, color, isGunDrop)
+    if not obj then return end
+    local existing = obj:FindFirstChild("ESP_Highlight")
+    if existing then existing:Destroy() end
+    
+    local highlight = Instance.new("Highlight")
+    highlight.Name = "ESP_Highlight"
+    highlight.Adornee = obj
+    highlight.FillColor = color
+    highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+    highlight.FillTransparency = isGunDrop and 0.3 or 0.5
+    highlight.OutlineTransparency = 0
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.Parent = obj
+    return highlight
+end
+
+local function enableESP()
+    ESP_Enabled = true
+    local Players = game:GetService("Players")
+    
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player.Character then
+            Highlights[player] = applyHighlight(player.Character, getWeaponColor(player), false)
+        end
+    end
+
+    local function checkGunDrops()
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if obj.Name == "GunDrop" or obj.Name:find("GunDrop") then
+                if not obj:FindFirstChild("ESP_Highlight") then
+                    Highlights[obj] = applyHighlight(obj, Color3.fromRGB(255, 255, 0), true)
+                end
+            end
+        end
+    end
+    checkGunDrops()
+
+    table.insert(ESP_Connections, Players.PlayerAdded:Connect(function(player)
+        player.CharacterAdded:Connect(function()
+            wait(0.5)
+            if ESP_Enabled then Highlights[player] = applyHighlight(player.Character, getWeaponColor(player), false) end
+        end)
+    end))
+
+    local lp = Players.LocalPlayer
+    if lp then
+        lp.CharacterAdded:Connect(function()
+            wait(0.5)
+            if ESP_Enabled then Highlights[lp] = applyHighlight(lp.Character, getWeaponColor(lp), false) end
+        end)
+    end
+
+    table.insert(ESP_Connections, game:GetService("RunService").Heartbeat:Connect(function()
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player.Character then
+                local hl = player.Character:FindFirstChild("ESP_Highlight", true)
+                if hl then hl.FillColor = getWeaponColor(player) else Highlights[player] = applyHighlight(player.Character, getWeaponColor(player), false) end
+            end
+        end
+        checkGunDrops()
+    end))
+end
+
+local function disableESP()
+    ESP_Enabled = false
+    for _, hl in pairs(Highlights) do
+        if hl and hl.Parent then hl:Destroy() end
+    end
+    Highlights = {}
+    for _, c in ipairs(ESP_Connections) do if c then c:Disconnect() end end
+    ESP_Connections = {}
+end
+
+-- Silent Aimbot
+Tab:Toggle({
+    Title = "Silent Aimbot",
+    Desc = "locks on to murderer",
+    Icon = "lucide:check",
+    Type = "Checkbox",
+    Value = false,
+    Callback = function(state)
+        Aimbot_Enabled = state
+        if state then
+            local hasGun = false
+            local lp = game.Players.LocalPlayer
+            local backpack = lp:FindFirstChild("Backpack")
+            local character = lp.Character
+            if backpack then
+                for _, t in ipairs(backpack:GetChildren()) do
+                    if t:IsA("Tool") and t.Name:lower():find("gun") then hasGun = true break end
+                end
+            end
+            if character and not hasGun then
+                for _, t in ipairs(character:GetChildren()) do
+                    if t:IsA("Tool") and t.Name:lower():find("gun") then hasGun = true break end
+                end
+            end
+            if not hasGun then
+                notify("You don't have a gun!", 4)
+                Aimbot_Enabled = false
+            end
+        end
+    end
+})
+
+-- Silent Aimbot Logic
+game:GetService("RunService").RenderStepped:Connect(function()
+    if not Aimbot_Enabled then return end
+    local lp = game.Players.LocalPlayer
+    local character = lp.Character
+    if not character or not character:FindFirstChild("HumanoidRootPart") then return end
+    
+    local closest = nil
+    local closestDist = math.huge
+    
+    for _, player in ipairs(game.Players:GetPlayers()) do
+        if player ~= lp and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            if getWeaponColor(player) == Color3.fromRGB(255, 0, 0) then
+                local dist = (player.Character.HumanoidRootPart.Position - character.HumanoidRootPart.Position).Magnitude
+                if dist < closestDist then
+                    closestDist = dist
+                    closest = player.Character.HumanoidRootPart
+                end
+            end
+        end
+    end
+    
+    if closest then
+        local camera = workspace.CurrentCamera
+        camera.CFrame = CFrame.lookAt(camera.CFrame.Position, closest.Position)
+    end
+end)
+
+-- Teleport to GunDrop
+Tab:Button({
+    Title = "Teleport to Gun",
+    Desc = "teleports to gun",
+    Icon = "lucide:arrow-up",
+    Callback = function()
+        local gunDrop = nil
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if obj.Name == "GunDrop" or obj.Name:find("GunDrop") then
+                gunDrop = obj
+                break
+            end
+        end
+        if gunDrop and game.Players.LocalPlayer.Character and game.Players.LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+            game.Players.LocalPlayer.Character.HumanoidRootPart.CFrame = gunDrop.CFrame + Vector3.new(0, 5, 0)
+            notify("Teleported to Gun!", 3)
+        else
+            notify("No Gun found!", 3)
+        end
+    end
+})
+
+-- ESP Toggle
+Tab:Toggle({
+    Title = "ESP Toggle",
+    Desc = "esps every roll and the gun",
+    Icon = "lucide:check",
+    Type = "Checkbox",
+    Value = false,
+    Callback = function(state)
+        if state then enableESP() else disableESP() end
+    end
+})
+
+-- Stretch Res Toggle
+Tab:Toggle({
+    Title = "Stretch Res",
+    Desc = "Stretch your screen",
+    Icon = "lucide:check",
+    Type = "Checkbox",
+    Value = false,
+    Callback = function(state)
+        if state then
+            workspace.CurrentCamera.FieldOfView = 120
+            if not game.Players.LocalPlayer.PlayerGui:FindFirstChild("StretchFrame") then
+                local gui = Instance.new("ScreenGui")
+                gui.Name = "StretchFrame"
+                gui.ResetOnSpawn = false
+                gui.Parent = game.Players.LocalPlayer.PlayerGui
+                local f = Instance.new("Frame", gui)
+                f.Size = UDim2.new(2,0,2,0)
+                f.Position = UDim2.new(-0.5,0,-0.5,0)
+                f.BackgroundTransparency = 1
+            end
+        else
+            workspace.CurrentCamera.FieldOfView = 70
+            local gui = game.Players.LocalPlayer.PlayerGui:FindFirstChild("StretchFrame")
+            if gui then gui:Destroy() end
+        end
+    end
+})
+
+-- Speed Glitch (NEW)
+Tab:Toggle({
+    Title = "Speed Glitch",
+    Desc = "speed glitch makes you fast when u jump",
+    Icon = "lucide:check",
+    Type = "Checkbox",
+    Value = false,
+    Callback = function(state)
+        SpeedGlitch_Enabled = state
+        local lp = game.Players.LocalPlayer
+        if not lp then return end
+        
+        if state then
+            if SpeedGlitch_Connection then SpeedGlitch_Connection:Disconnect() end
+            
+            local setupSpeed = function(char)
+                local humanoid = char:WaitForChild("Humanoid", 2)
+                if not humanoid then return end
+                
+                SpeedGlitch_Connection = humanoid.StateChanged:Connect(function(_, newState)
+                    if newState == Enum.HumanoidStateType.Jumping then
+                        humanoid.WalkSpeed = 55  -- Fast speed
+                    elseif newState == Enum.HumanoidStateType.Landed or newState == Enum.HumanoidStateType.Running then
+                        humanoid.WalkSpeed = NormalWalkSpeed
+                    end
+                end)
+            end
+            
+            if lp.Character then
+                setupSpeed(lp.Character)
+            end
+            
+            lp.CharacterAdded:Connect(setupSpeed)
+        else
+            if SpeedGlitch_Connection then
+                SpeedGlitch_Connection:Disconnect()
+                SpeedGlitch_Connection = nil
+            end
+            if lp.Character and lp.Character:FindFirstChild("Humanoid") then
+                lp.Character.Humanoid.WalkSpeed = NormalWalkSpeed
+            end
+        end
+    end
+})
+
+local Tab = Window:Tab({
+    Title = "credits",
+    Icon = "lucide:settings",
+    Locked = false,
+})
+
+local Button = Tab:Button({
+    Title = "stuck2jamal,salvador9125",
+    Desc = "credits",
+    Locked = false,
+    Callback = function()
+        -- ...
+    end
+})
